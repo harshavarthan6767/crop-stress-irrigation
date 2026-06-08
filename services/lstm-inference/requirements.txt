@@ -1,0 +1,10 @@
+# LSTM Inference Service Dependencies
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+aiokafka>=0.10.0
+tensorflow>=2.16.0
+numpy>=1.26.0
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+prometheus-fastapi-instrumentator>=6.1.0
+

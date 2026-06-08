@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.env.*
+.env.local
+credentials*
+*.log
+.DS_Store
+Thumbs.db
+__pycache__/
+node_modules/
+data/

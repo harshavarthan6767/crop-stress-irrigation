@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crop-stress-system
+  labels:
+    name: crop-stress-system
+    environment: production
+

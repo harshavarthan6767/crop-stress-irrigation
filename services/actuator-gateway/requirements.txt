@@ -1,0 +1,9 @@
+# Actuator Gateway Service Dependencies
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+aiokafka>=0.10.0
+paho-mqtt>=1.6.1
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+prometheus-fastapi-instrumentator>=6.1.0
+

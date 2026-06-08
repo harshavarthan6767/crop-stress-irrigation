@@ -1,0 +1,137 @@
+version: '3.8'
+
+networks:
+  crop-stress-network:
+    external: true
+
+services:
+  # Sensor Ingestion Service
+  sensor-ingest:
+    build: ./services/sensor-ingest
+    container_name: crop-sensor-ingest
+    hostname: sensor-ingest
+    networks:
+      - crop-stress-network
+    ports:
+      - "8000:8000"
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_OUT: raw-telemetry
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Data Preprocessing Service
+  data-preprocess:
+    build: ./services/data-preprocess
+    container_name: crop-data-preprocess
+    hostname: data-preprocess
+    networks:
+      - crop-stress-network
+    ports:
+      - "8001:8001"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_IN_TOPIC: raw-telemetry
+      KAFKA_OUT_TOPIC: preprocessed-data
+    depends_on:
+      kafka:
+        condition: service_healthy
+      # schema-init:
+      #   condition: service_completed_successfully
+    restart: unless-stopped
+
+  # XGBoost ML Inference Service
+  ml-inference:
+    build: ./services/ml-inference
+    container_name: crop-ml-inference
+    hostname: ml-inference
+    networks:
+      - crop-stress-network
+    ports:
+      - "8002:8002"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_PREPROCESSED_TOPIC: preprocessed-data
+      KAFKA_OUT_TOPIC: stress-predictions-xgb
+      MLFLOW_XGB_MODEL_URI: models:/crop-stress-xgboost/Production
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # LSTM ML Inference Service
+  lstm-inference:
+    build: ./services/lstm-inference
+    container_name: crop-lstm-inference
+    hostname: lstm-inference
+    networks:
+      - crop-stress-network
+    ports:
+      - "8004:8004"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_PREPROCESSED_TOPIC: preprocessed-data
+      KAFKA_OUT_TOPIC: stress-predictions-lstm
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - ./models:/models
+
+  # Ensemble Combiner Service
+  ensemble-combiner:
+    build: ./services/ensemble-combiner
+    container_name: crop-ensemble-combiner
+    hostname: ensemble-combiner
+    networks:
+      - crop-stress-network
+    ports:
+      - "8005:8005"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      XGB_WEIGHT: 0.55
+      LSTM_WEIGHT: 0.45
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Irrigation Decision Engine
+  irrigation-decision:
+    build: ./services/irrigation-decision
+    container_name: crop-irrigation-decision
+    hostname: irrigation-decision
+    networks:
+      - crop-stress-network
+    ports:
+      - "8003:8003"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_PREDICTIONS_TOPIC: stress-predictions
+      KAFKA_COMMANDS_TOPIC: irrigation-commands
+      TIMESCALEDB_URL: postgresql://cropuser:croppass@timescaledb:5432/cropdb
+      POSTGRES_URL: postgresql://configuser:configpass@postgres:5432/configdb
+      OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  models:
+    driver: local
+
